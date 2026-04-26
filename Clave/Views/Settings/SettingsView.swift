@@ -10,6 +10,10 @@ struct SettingsView: View {
     @State private var devSettings = DeveloperSettings.shared
     @State private var versionTapTimes: [Date] = []
     @State private var showCopyLogsConfirmation = false
+    #if DEBUG
+    @State private var debugFgSub = DebugForegroundSubscription.shared
+    @State private var debugFgRelayURLDraft: String = DebugForegroundSubscription.shared.relayURL
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -21,6 +25,9 @@ struct SettingsView: View {
                 aboutSection
                 if devSettings.developerMenuUnlocked {
                     developerSection
+                    #if DEBUG
+                    debugForegroundSubscriptionSection
+                    #endif
                 }
             }
             .navigationTitle("Settings")
@@ -231,4 +238,115 @@ struct SettingsView: View {
         proxyURL = SharedConstants.sharedDefaults.string(forKey: SharedConstants.proxyURLKey)
             ?? SharedConstants.defaultProxyURL
     }
+
+    #if DEBUG
+    // MARK: - DEBUG: Foreground Subscription
+
+    /// Dev-only benchmark: opens a direct WebSocket to `relayURL` and processes
+    /// kind:24133 events via `LightSigner.handleRequest` inline, bypassing
+    /// APNs/NSE entirely. Used to measure the throughput ceiling for any
+    /// future bulk-decrypt session feature. Defined in
+    /// `Clave/Debug/DebugForegroundSubscription.swift`. Not compiled in
+    /// Release builds.
+    private var debugForegroundSubscriptionSection: some View {
+        Section("DEBUG: Foreground Subscription") {
+            HStack {
+                Text("Status")
+                Spacer()
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 8, height: 8)
+                    Text(debugFgSub.status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            TextField("Relay URL (ws:// or wss://)", text: $debugFgRelayURLDraft)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .font(.system(.body, design: .monospaced))
+                .disabled(debugFgSub.isRunning)
+                .onSubmit {
+                    debugFgSub.relayURL = debugFgRelayURLDraft
+                }
+
+            HStack {
+                Button {
+                    debugFgSub.relayURL = debugFgRelayURLDraft
+                    debugFgSub.start()
+                } label: {
+                    Label("Start", systemImage: "play.fill")
+                }
+                .disabled(debugFgSub.isRunning)
+
+                Spacer()
+
+                Button(role: .destructive) {
+                    debugFgSub.stop()
+                } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                }
+                .disabled(!debugFgSub.isRunning)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Received")
+                    Spacer()
+                    Text("\(debugFgSub.eventsReceived)")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("Processed")
+                    Spacer()
+                    Text("\(debugFgSub.eventsProcessed)")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("Failed")
+                    Spacer()
+                    Text("\(debugFgSub.eventsFailed)")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(debugFgSub.eventsFailed > 0 ? .red : .secondary)
+                }
+                HStack {
+                    Text("Latency")
+                    Spacer()
+                    Text(debugFgSub.formattedLatencySummary)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let err = debugFgSub.lastError {
+                Text(err)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+            }
+
+            Button {
+                debugFgSub.resetCounters()
+            } label: {
+                Label("Reset Counters", systemImage: "arrow.counterclockwise")
+            }
+
+            Text("Subscribes directly to a relay for kind:24133 RPCs and dispatches them via LightSigner inline, bypassing APNs/NSE. Used by the nip17-bulk-decrypt harness for the foreground throughput baseline. Keep this view open or background → relay disconnect.")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private var statusColor: Color {
+        switch debugFgSub.status {
+        case "Listening": return .green
+        case "Connecting…", "Subscribing…": return .yellow
+        case "Error": return .red
+        default: return .gray
+        }
+    }
+    #endif
 }
