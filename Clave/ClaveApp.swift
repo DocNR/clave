@@ -279,7 +279,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             return
         }
 
-        let relayUrlString = (userInfo["relay_url"] as? String) ?? SharedConstants.relayURL
+        let relayUrlString = (userInfo["relay_url"] as? String) ?? SigningRelay.current
 
         do {
             var events: [[String: Any]] = []

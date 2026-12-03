@@ -186,7 +186,7 @@ class NotificationService: UNNotificationServiceExtension {
             return SigningResult(status: .error("Signer pubkey mismatch"))
         }
 
-        let relayUrlString = (userInfo["relay_url"] as? String) ?? SharedConstants.relayURL
+        let relayUrlString = (userInfo["relay_url"] as? String) ?? SigningRelay.current
 
         do {
             var events: [[String: Any]] = []

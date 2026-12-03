@@ -255,17 +255,17 @@ enum LightSigner {
                     // them counting toward the 5-cap (field-tested 7-pair
                     // bypass on build 63).
                     //
-                    // Mirrors AppState.bunkerURI(for:) — bunker URI is
-                    // currently single-relay (SharedConstants.relayURL).
-                    // When multi-relay bunker URIs land (BACKLOG: "Multi-
-                    // relay bunker URI"), update this to match the URI
-                    // generator's relay set.
+                    // Mirrors AppState.bunkerURI(for:) — both read the same
+                    // setting, so the relay a client is handed in its URI and
+                    // the relay stored on its row cannot drift apart.
+                    // Multi-relay bunker URIs remain backlogged.
+                    let signingRelay = SigningRelay.current
                     SharedStorage.setClientRelayUrls(
                         pubkey: senderPubkey,
-                        relayUrls: [SharedConstants.relayURL],
+                        relayUrls: [signingRelay],
                         signer: signerPubkey
                     )
-                    logger.notice("[LightSigner] New client paired with valid secret (row created, relay=\(SharedConstants.relayURL, privacy: .public))")
+                    logger.notice("[LightSigner] New client paired with valid secret (row created, relay=\(signingRelay, privacy: .public))")
                 } else {
                     // Re-pair of an existing (signer, client) row: deliberately
                     // do NOT overwrite name/url/imageURL from connectMetadata.
@@ -544,9 +544,9 @@ enum LightSigner {
             accepted = await publishResponseToRelays(responseRelays, event: eventDict)
         } else {
             // Bunker/NSE path: publish to the relay the request came in on
-            // (origin relay from push payload), falling back to the primary
+            // (origin relay from push payload), falling back to the signing
             // relay for handshake paths that don't have an origin yet.
-            let relayUrlString = responseRelayUrl ?? SharedConstants.relayURL
+            let relayUrlString = responseRelayUrl ?? SigningRelay.current
             let relay = LightRelay(url: relayUrlString)
             try await relay.connect(timeout: 5.0)
             accepted = (try? await relay.publishEvent(event: eventDict)) ?? false
@@ -1019,7 +1019,7 @@ enum LightSigner {
         if let responseRelays = responseRelays, !responseRelays.isEmpty {
             _ = await publishResponseToRelays(responseRelays, event: eventDict)
         } else {
-            let relayUrlString = responseRelayUrl ?? SharedConstants.relayURL
+            let relayUrlString = responseRelayUrl ?? SigningRelay.current
             let relay = LightRelay(url: relayUrlString)
             try await relay.connect(timeout: 5.0)
             _ = try? await relay.publishEvent(event: eventDict)

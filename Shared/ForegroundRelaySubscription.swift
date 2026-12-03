@@ -193,11 +193,11 @@ final class ForegroundRelaySubscription {
 
     // MARK: - Relay set
 
-    /// Returns the union of relayUrls across paired clients, plus the primary
-    /// bunker relay as a guaranteed fallback. De-duplicated.
+    /// Returns the union of relayUrls across paired clients, plus the signing
+    /// relay as a guaranteed fallback. De-duplicated.
     private func relaySet() -> [String] {
         var set = Set<String>()
-        set.insert(SharedConstants.relayURL)
+        set.insert(SigningRelay.current)
         for client in SharedStorage.getConnectedClients() {
             for url in client.relayUrls where !url.isEmpty {
                 set.insert(url)
