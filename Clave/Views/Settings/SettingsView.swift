@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var accountToDelete: Account?
     @State private var proxyURL = ""
     @State private var registrationStatus = ""
+    @State private var signingRelayDraft = ""
+    @State private var signingRelayError = ""
     @State private var devSettings = DeveloperSettings.shared
     @State private var versionTapTimes: [Date] = []
     @State private var showCopyLogsConfirmation = false
@@ -325,11 +327,58 @@ struct SettingsView: View {
     private var relaySection: some View {
         Section("Relay") {
             HStack {
-                Text(SharedConstants.relayURL)
+                Text(SigningRelay.current)
                     .font(.system(.body, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer()
+                if SigningRelay.isCustom {
+                    Button("Reset") {
+                        resetSigningRelay()
+                    }
+                    .font(.caption)
+                }
             }
+
+            TextField("wss://relay.example.com", text: $signingRelayDraft)
+                .font(.system(.body, design: .monospaced))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .onSubmit {
+                    saveSigningRelay()
+                }
+
+            if !signingRelayError.isEmpty {
+                Text(signingRelayError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            Button("Save relay") {
+                saveSigningRelay()
+            }
+
+            Text("The relay Clave's signer listens on and hands out in a bunker:// URI. Existing apps keep the relay they paired on — the new one is added for them, so both keep working.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+    }
+
+    private func saveSigningRelay() {
+        guard SigningRelay.set(signingRelayDraft) else {
+            signingRelayError = "Enter a ws:// or wss:// relay URL"
+            return
+        }
+        signingRelayError = ""
+        signingRelayDraft = SigningRelay.current
+        appState.registerSigningRelayWithProxy()
+    }
+
+    private func resetSigningRelay() {
+        SigningRelay.reset()
+        signingRelayDraft = SigningRelay.current
+        signingRelayError = ""
     }
 
     // MARK: - About
@@ -426,5 +475,7 @@ struct SettingsView: View {
     private func loadSettings() {
         proxyURL = SharedConstants.sharedDefaults.string(forKey: SharedConstants.proxyURLKey)
             ?? SharedConstants.defaultProxyURL
+        signingRelayDraft = SigningRelay.current
+        signingRelayError = ""
     }
 }

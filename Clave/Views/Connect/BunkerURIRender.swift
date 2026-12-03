@@ -248,6 +248,11 @@ struct BunkerURIRender: View {
             [["public.utf8-plain-text": bunkerURI]],
             options: [.expirationDate: Date().addingTimeInterval(120)]
         )
+        // The proxy only opens a subscription for a relay it was told about,
+        // and the client about to be handed this URI will publish there. Do it
+        // at the moment of hand-off so a relay chosen in Settings covers a
+        // client that does not exist yet.
+        appState.registerSigningRelayWithProxy()
         copiedBunker = true
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copiedBunker = false }

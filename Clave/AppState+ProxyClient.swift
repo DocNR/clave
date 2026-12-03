@@ -332,6 +332,39 @@ extension AppState {
         }.resume()
     }
 
+    /// Register the relay picked in Settings with the proxy for every paired
+    /// client, so the proxy opens a subscription there and a request published
+    /// to the new relay still produces a push.
+    ///
+    /// The relay is added to each client's existing set rather than replacing
+    /// it: a client that paired before the change keeps publishing to the relay
+    /// baked into the `bunker://` URI it already holds, and dropping that
+    /// subscription would silently break it. Per-client relay sets stay the
+    /// source of truth (`SharedStorage.setClientRelayUrls`).
+    func registerSigningRelayWithProxy() {
+        let signingRelay = SigningRelay.current
+        guard SigningRelay.isCustom else {
+            logger.notice("[Pair] signing relay is the default; no proxy registration needed")
+            return
+        }
+        // /pair-client rejects more than 10 relays per pair (relay_limit_per_pair).
+        // Appending the new relay and keeping the last 10 means the newest is
+        // never the one dropped.
+        let relayLimit = 10
+        for client in SharedStorage.getConnectedClients() {
+            var relays = client.relayUrls.filter { $0 != signingRelay }
+            relays.append(signingRelay)
+            if relays.count > relayLimit {
+                relays = Array(relays.suffix(relayLimit))
+            }
+            pairClientWithProxy(
+                clientPubkey: client.pubkey,
+                relayUrls: relays,
+                signer: client.signerPubkeyHex
+            )
+        }
+    }
+
     /// Notify the proxy of an unpair. Same failure semantics as pair.
     /// Unpair a (signer, client) pair from the proxy. Defaults to the current
     /// account; `deleteAccount` passes the to-be-deleted pubkey explicitly so

@@ -47,8 +47,9 @@ extension AppState {
         guard !secret.isEmpty else { return nil }
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: ":/")
-        let relay = SharedConstants.relayURL
-            .addingPercentEncoding(withAllowedCharacters: allowed) ?? SharedConstants.relayURL
+        let signingRelay = SigningRelay.current
+        let relay = signingRelay
+            .addingPercentEncoding(withAllowedCharacters: allowed) ?? signingRelay
         return "bunker://\(pubkey)?relay=\(relay)&secret=\(secret)"
     }
 

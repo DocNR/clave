@@ -93,6 +93,10 @@ enum SharedConstants {
     /// `lastRegisterFailedAtKey`.
     static let lastRegisterTimesKey = "lastRegisterTimes"
 
+    /// The relay the signing path uses, as a normalised `ws(s)://` URL.
+    /// Absent means `relayURL` — see `SigningRelay`.
+    static let signingRelayURLKey = "signingRelayURL"
+
     static var sharedDefaults: UserDefaults {
         UserDefaults(suiteName: appGroup)!
     }
@@ -109,4 +113,77 @@ enum PendingApprovalCategory {
     static let identifier = "PENDING_SIGNING_REQUEST"
     static let approveActionId = "APPROVE_SIGNING"
     static let denyActionId = "DENY_SIGNING"
+}
+
+/// The relay the NIP-46 signing path uses: the `relay=` in the `bunker://`
+/// URI a client is handed, the relay a bunker-paired client's requests are
+/// published on, and the fetch fallback in the NSE and the foreground
+/// subscription.
+///
+/// This was `SharedConstants.relayURL` at every call site until issue #92.
+/// That made a relay outage unrecoverable without re-pairing every client,
+/// because the relay is baked into the URI a client already holds: the signer
+/// is healthy and the request is published, but nothing ever reaches its
+/// subscription. The stored value is a preference, not a migration — a client
+/// paired on an older relay keeps publishing there, and `ConnectedClient.relayUrls`
+/// stays the per-client source of truth.
+///
+/// Lives in `SharedConstants.swift` because both the app and the NSE compile
+/// this file, and a new file would have to be added to both targets by hand.
+enum SigningRelay {
+    /// The relay in use. Falls back to the historical default when nothing is
+    /// stored, or when the stored value no longer parses — a hand-edited
+    /// default or a value written by an older build must not break signing.
+    static var current: String {
+        guard let stored = storedValue, let normalised = normalized(stored) else {
+            return SharedConstants.relayURL
+        }
+        return normalised
+    }
+
+    /// True when the user has chosen a relay other than the default.
+    static var isCustom: Bool {
+        current != SharedConstants.relayURL
+    }
+
+    /// Stores `raw` after normalising it. Returns false, and stores nothing,
+    /// when it is not a usable relay URL, so a typo cannot take signing down.
+    @discardableResult
+    static func set(_ raw: String) -> Bool {
+        guard let value = normalized(raw) else { return false }
+        SharedConstants.sharedDefaults.set(value, forKey: SharedConstants.signingRelayURLKey)
+        return true
+    }
+
+    /// Restores the historical default.
+    static func reset() {
+        SharedConstants.sharedDefaults.removeObject(forKey: SharedConstants.signingRelayURLKey)
+    }
+
+    /// Lowercases scheme and host, trims surrounding whitespace, and drops a
+    /// trailing slash on a root path. Returns nil unless the result is a
+    /// `ws`/`wss` URL with a host, no credentials, and no query or fragment.
+    static func normalized(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard var components = URLComponents(string: trimmed) else { return nil }
+        guard let scheme = components.scheme?.lowercased(), scheme == "wss" || scheme == "ws" else {
+            return nil
+        }
+        guard let host = components.host, !host.isEmpty else { return nil }
+        guard components.user == nil, components.password == nil else { return nil }
+        guard components.query == nil, components.fragment == nil else { return nil }
+
+        components.scheme = scheme
+        components.host = host.lowercased()
+        if components.path == "/" {
+            components.path = ""
+        }
+        return components.url?.absoluteString
+    }
+
+    private static var storedValue: String? {
+        let stored = SharedConstants.sharedDefaults.string(forKey: SharedConstants.signingRelayURLKey) ?? ""
+        return stored.isEmpty ? nil : stored
+    }
 }
